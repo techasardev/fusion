@@ -73,6 +73,8 @@ fun MediaSleepTimerSheet(
         initial = SleepTimerManager.preferredCloseAppOnExpiry,
     )
     val coroutineScope = rememberCoroutineScope()
+    val sheetState = rememberFlowBottomSheetState()
+    val dismissSheet: () -> Unit = if (asBottomSheet) ({ sheetState.dismiss() }) else onDismiss
 
     var remainingMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(isActive, triggerTimeMs) {
@@ -134,7 +136,7 @@ fun MediaSleepTimerSheet(
             inputError = inputError,
             onEndOfMedia = {
                 SleepTimerManager.startEndOfMedia(closeApp)
-                onDismiss()
+                dismissSheet()
             },
             closeAppOnExpiry = closeApp,
             onCloseAppToggle = { enabled ->
@@ -151,7 +153,7 @@ fun MediaSleepTimerSheet(
         SleepTimerActions(
             isActive = isActive,
             pauseAtEndOfMedia = pauseAtEndOfMedia,
-            onCancel = onDismiss,
+            onCancel = dismissSheet,
             onStart = {
                 val minutes = customInput.toIntOrNull()
                 when {
@@ -161,12 +163,12 @@ fun MediaSleepTimerSheet(
 
                     customInput.isNotEmpty() && minutes != null -> {
                         SleepTimerManager.start(minutes, closeApp)
-                        onDismiss()
+                        dismissSheet()
                     }
 
                     else -> {
                         SleepTimerManager.start(sliderValue.roundToInt(), closeApp)
-                        onDismiss()
+                        dismissSheet()
                     }
                 }
             },
@@ -175,7 +177,7 @@ fun MediaSleepTimerSheet(
             },
             onCancelTimer = {
                 SleepTimerManager.cancel()
-                onDismiss()
+                dismissSheet()
             },
             modifier = actionsModifier,
         )
@@ -183,6 +185,7 @@ fun MediaSleepTimerSheet(
 
     if (asBottomSheet) {
         FlowSleepTimerBottomSheet(
+            sheetState = sheetState,
             onDismiss = onDismiss,
             expandedHeight = expandedHeight,
             collapsedHeight = collapsedHeight,
@@ -236,6 +239,7 @@ private fun ColumnScope.SleepTimerColumn(
 
 @Composable
 private fun FlowSleepTimerBottomSheet(
+    sheetState: FlowBottomSheetState,
     onDismiss: () -> Unit,
     expandedHeight: Dp?,
     collapsedHeight: Dp,
@@ -245,7 +249,6 @@ private fun FlowSleepTimerBottomSheet(
     body: @Composable (Modifier) -> Unit,
     actions: @Composable (Modifier) -> Unit,
 ) {
-    val sheetState = rememberFlowBottomSheetState()
     FlowBottomSheet(
         onDismiss = onDismiss,
         modifier = modifier,

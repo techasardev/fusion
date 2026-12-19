@@ -1,5 +1,6 @@
 package io.github.aedev.flow.ui.components.shared.quickactions
 
+import kotlinx.coroutines.coroutineScope
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -110,7 +111,7 @@ class QuickActionsViewModel
         private val observedChannelIds = mutableSetOf<String>()
 
         fun loadSubscriptionState(channelId: String) {
-            if (!observedChannelIds.add(channelId)) return
+            if (channelId.isBlank() || !observedChannelIds.add(channelId)) return
             viewModelScope.launch {
                 engagement.subscriptionState(channelId).collect { subscribed ->
                     _subscribedChannelIds.update { if (subscribed) it + channelId else it - channelId }
@@ -364,13 +365,25 @@ class QuickActionsViewModel
         }
 
         /** Avatars for up to three channels, keyed by id, in one bounded round; the repository caches each one. */
-        suspend fun channelAvatars(channelIds: List<String>): Map<String, String> {
-            val ids = channelIds.filter { it.isNotBlank() }.distinct().take(MAX_AVATARS)
-            return ids
-                .map { id -> viewModelScope.async { id to runCatching { repository.fetchChannelAvatarById(id) }.getOrDefault("") } }
-                .awaitAll()
-                .toMap()
-        }
+        suspend fun channelAvatars(channelIds: List<String>): Map<String, String> =
+            coroutineScope {
+                val ids = channelIds.filter { it.isNotBlank() }.distinct().take(MAX_AVATARS)
+                ids
+                    .map { id ->
+                        async {
+                            val url =
+                                try {
+                                    repository.fetchChannelAvatarById(id)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    ""
+                                }
+                            id to url
+                        }
+                    }.awaitAll()
+                    .toMap()
+            }
 
         private suspend fun runAction(block: suspend () -> Unit) {
             try {

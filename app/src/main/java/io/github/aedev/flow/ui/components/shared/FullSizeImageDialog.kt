@@ -1,5 +1,7 @@
 package io.github.aedev.flow.ui.components.shared
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.gestures.animateZoomBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -70,6 +72,7 @@ fun FullSizeImageDialog(
     val pagerState =
         rememberPagerState(initialPage = initialIndex.coerceIn(imageUrls.indices)) { imageUrls.size }
     var pageZoomed by remember { mutableStateOf(false) }
+    LaunchedEffect(pagerState.currentPage) { pageZoomed = false }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -122,6 +125,8 @@ private fun ZoomableImage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val latestOnTap by rememberUpdatedState(onTap)
+    val latestOnZoomedChange by rememberUpdatedState(onZoomedChange)
     val zoomSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     var size by remember { mutableStateOf(IntSize.Zero) }
     var scale by remember { mutableFloatStateOf(MIN_SCALE) }
@@ -132,11 +137,10 @@ private fun ZoomableImage(
             val moved = centroid - (centroid - offset) * (newScale / scale) + panChange
             scale = newScale
             offset = clampOffset(moved, newScale, size)
-            onZoomedChange(newScale > MIN_SCALE)
+            latestOnZoomedChange(newScale > MIN_SCALE)
         }
-
-    AsyncImage(
-        model =
+    val request =
+        remember(context, url) {
             ImageRequest
                 .Builder(context)
                 .data(toHighQualityAvatarUrl(url))
@@ -144,7 +148,11 @@ private fun ZoomableImage(
                 .size(MAX_DECODE_PX, MAX_DECODE_PX)
                 .scale(Scale.FIT)
                 .allowHardware(false)
-                .build(),
+                .build()
+        }
+
+    AsyncImage(
+        model = request,
         contentDescription = null,
         contentScale = ContentScale.Fit,
         filterQuality = FilterQuality.High,
@@ -154,7 +162,7 @@ private fun ZoomableImage(
                 .onSizeChanged { size = it }
                 .pointerInput(Unit) {
                     detectTapGestures(
-                        onTap = { onTap() },
+                        onTap = { latestOnTap() },
                         onDoubleTap = { tap ->
                             val target = if (scale > MIN_SCALE) MIN_SCALE else DOUBLE_TAP_SCALE
                             scope.launch { state.animateZoomBy(target / scale, zoomSpec, tap) }

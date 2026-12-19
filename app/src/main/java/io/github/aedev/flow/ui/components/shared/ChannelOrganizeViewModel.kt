@@ -1,5 +1,6 @@
 package io.github.aedev.flow.ui.components.shared
 
+import kotlinx.coroutines.Job
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -63,6 +64,7 @@ class ChannelOrganizeViewModel
     ) : ViewModel() {
         private val pending = MutableStateFlow<ChannelOrganizeRequest?>(null)
         internal val request: StateFlow<ChannelOrganizeRequest?> = pending.asStateFlow()
+        private var loadNoteJob: Job? = null
 
         val notesEnabled: StateFlow<Boolean> =
             playerPreferences.effectiveChannelNotesEnabled
@@ -76,14 +78,17 @@ class ChannelOrganizeViewModel
 
         fun editNote(target: ChannelOrganizeTarget) {
             if (target.channelId.isBlank()) return
-            viewModelScope.launch(PerformanceDispatcher.diskIO) {
-                val text = notesRepository.get(NoteKind.Channel, target.channelId)?.text.orEmpty()
-                pending.value = ChannelOrganizeRequest(target, ChannelOrganizeKind.Note, text)
-            }
+            loadNoteJob?.cancel()
+            loadNoteJob =
+                viewModelScope.launch(PerformanceDispatcher.diskIO) {
+                    val text = notesRepository.get(NoteKind.Channel, target.channelId)?.text.orEmpty()
+                    pending.value = ChannelOrganizeRequest(target, ChannelOrganizeKind.Note, text)
+                }
         }
 
         fun manageGroups(target: ChannelOrganizeTarget) {
             if (target.channelId.isBlank()) return
+            loadNoteJob?.cancel()
             pending.value = ChannelOrganizeRequest(target, ChannelOrganizeKind.Groups)
         }
 
@@ -92,6 +97,7 @@ class ChannelOrganizeViewModel
         }
 
         internal fun dismiss() {
+            loadNoteJob?.cancel()
             pending.value = null
         }
 

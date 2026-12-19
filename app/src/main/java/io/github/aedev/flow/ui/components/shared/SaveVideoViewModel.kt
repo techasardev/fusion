@@ -1,5 +1,6 @@
 package io.github.aedev.flow.ui.components.shared
 
+import kotlinx.coroutines.Job
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -34,6 +35,7 @@ class SaveVideoViewModel
         val membershipLoaded: StateFlow<Boolean> = _membershipLoaded.asStateFlow()
 
         private var loadedVideoId: String? = null
+        private var membershipJob: Job? = null
 
         val playlists: StateFlow<List<PlaylistInfo>> =
             repository
@@ -57,13 +59,21 @@ class SaveVideoViewModel
                 )
 
         fun loadMembership(videoId: String) {
-            if (loadedVideoId == videoId) return
+            val videoChanged = loadedVideoId != videoId
             loadedVideoId = videoId
-            _membershipLoaded.value = false
-            viewModelScope.launch {
-                _savedIds.value = repository.getPlaylistIdsForVideo(videoId).toSet()
-                _membershipLoaded.value = true
+            membershipJob?.cancel()
+            if (videoChanged) {
+                _savedIds.value = emptySet()
+                _membershipLoaded.value = false
             }
+            membershipJob =
+                viewModelScope.launch {
+                    val ids = repository.getPlaylistIdsForVideo(videoId).toSet()
+                    if (loadedVideoId == videoId) {
+                        _savedIds.value = ids
+                        _membershipLoaded.value = true
+                    }
+                }
         }
 
         fun toggle(
@@ -103,11 +113,17 @@ class SaveVideoViewModel
             name: String,
             description: String,
         ) {
+            val trimmedName = name.trim()
+            if (trimmedName.isEmpty()) return
             viewModelScope.launch {
-                val playlistId = System.currentTimeMillis().toString()
-                repository.createPlaylist(playlistId, name, description, true)
-                repository.addVideoToPlaylist(playlistId, video)
-                _savedIds.update { it + playlistId }
+                runCatching {
+                    val playlistId = System.currentTimeMillis().toString()
+                    repository.createPlaylist(playlistId, trimmedName, description.trim(), true)
+                    repository.addVideoToPlaylist(playlistId, video)
+                    if (loadedVideoId == video.id) {
+                        _savedIds.update { it + playlistId }
+                    }
+                }
             }
         }
     }

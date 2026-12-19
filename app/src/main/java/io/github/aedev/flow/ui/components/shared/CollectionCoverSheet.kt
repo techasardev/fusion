@@ -89,6 +89,8 @@ fun CollectionCoverSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberFlowSheetState(),
+        modifier = FlowModalSheetDefaults.modifier,
+        contentWindowInsets = FlowModalSheetDefaults.contentWindowInsets,
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         FlowSheetHeader(

@@ -1,5 +1,8 @@
 package io.github.aedev.flow.ui.components.shared.quickactions
 
+import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -116,10 +119,26 @@ fun QuickActionsSheet(
     val sheetState = rememberFlowSheetState(skipPartiallyExpanded = expandFully)
     val scope = rememberCoroutineScope()
     val latestOnDismiss by rememberUpdatedState(onDismiss)
+    val hiding = remember(sheetState) { mutableStateOf(false) }
     val controller =
         remember(sheetState, scope) {
             QuickActionsSheetController(
-                hideThen = { after -> scope.launch { sheetState.hide() }.invokeOnCompletion { after() } },
+                hideThen = { after ->
+                    if (!hiding.value) {
+                        hiding.value = true
+                        scope.launch {
+                            try {
+                                sheetState.hide()
+                                after()
+                            } catch (e: CancellationException) {
+                                if (!sheetState.isVisible && isActive) after()
+                                throw e
+                            } finally {
+                                hiding.value = false
+                            }
+                        }
+                    }
+                },
                 onDismiss = { latestOnDismiss() },
             )
         }

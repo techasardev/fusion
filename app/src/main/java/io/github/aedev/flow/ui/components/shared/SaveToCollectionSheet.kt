@@ -1,5 +1,6 @@
 package io.github.aedev.flow.ui.components.shared
 
+import io.github.aedev.flow.ui.utils.flowWindowDpSize
 import androidx.compose.ui.res.vectorResource
 import io.github.aedev.flow.R
 import androidx.compose.foundation.layout.Column
@@ -68,12 +69,13 @@ fun SaveToCollectionSheet(
         }
         return
     }
-    val configuration = LocalConfiguration.current
-    val maxHeight = configuration.screenHeightDp.dp * SHEET_MAX_HEIGHT_FRACTION
+    val maxHeight = flowWindowDpSize().height * SHEET_MAX_HEIGHT_FRACTION
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberFlowSheetState(),
+        modifier = FlowModalSheetDefaults.modifier,
+        contentWindowInsets = FlowModalSheetDefaults.contentWindowInsets,
         containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = { BottomSheetDefaults.DragHandle() },
     ) {
@@ -85,10 +87,7 @@ fun SaveToCollectionSheet(
             emptyLabel = emptyLabel,
             onToggle = onToggle,
             onCreateNew = onCreateNew,
-            modifier =
-                Modifier
-                    .heightIn(max = maxHeight)
-                    .navigationBarsPadding(),
+            modifier = Modifier.heightIn(max = maxHeight),
         )
     }
 }

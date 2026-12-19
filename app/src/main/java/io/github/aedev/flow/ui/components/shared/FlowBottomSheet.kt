@@ -210,6 +210,7 @@ fun FlowBottomSheet(
                 detectVerticalDragGestures(
                     onVerticalDrag = { change, dragAmount ->
                         if (isAnimatingOut) return@detectVerticalDragGestures
+                        change.consume()
                         velocityTracker.addPointerInputChange(change)
                         scope.launch {
                             progress.snapTo((progress.value - dragAmount / rangePx).coerceIn(0f, 1f))
@@ -222,7 +223,10 @@ fun FlowBottomSheet(
                     onDragEnd = {
                         val velocityY = velocityTracker.calculateVelocity().y
                         velocityTracker.resetTracking()
+                        if (isAnimatingOut) return@detectVerticalDragGestures
                         when {
+                            velocityY < -DISMISS_VELOCITY_THRESHOLD -> animateIn()
+
                             velocityY > DISMISS_VELOCITY_THRESHOLD ||
                                 progress.value < DISMISS_PROGRESS_THRESHOLD -> animateOut()
 

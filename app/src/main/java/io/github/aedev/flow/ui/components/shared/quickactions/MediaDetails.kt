@@ -1,5 +1,7 @@
 package io.github.aedev.flow.ui.components.shared.quickactions
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import android.content.ClipData
 import android.os.Build
 import android.text.format.Formatter
@@ -68,25 +70,43 @@ data class MediaDetailsState(
 class MediaDetailsViewModel
     @Inject
     constructor() : ViewModel() {
-        private val cache = HashMap<String, MediaDetailsState>()
+        private val cache =
+            object : LinkedHashMap<String, MediaDetailsState>(MAX_CACHE_ENTRIES, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MediaDetailsState>?): Boolean =
+                    size > MAX_CACHE_ENTRIES
+            }
         private val _state = MutableStateFlow(MediaDetailsState())
         val state: StateFlow<MediaDetailsState> = _state.asStateFlow()
+        private var loadJob: Job? = null
 
         fun load(subject: MediaDetailsSubject) {
+            loadJob?.cancel()
             cache[subject.videoId]?.let {
                 _state.value = it
                 return
             }
             _state.value = MediaDetailsState(durationSeconds = subject.durationSeconds?.takeIf { it > 0 })
-            viewModelScope.launch {
-                val info = runCatching { InnertubeMusicService.getMediaInfo(subject.videoId) }.getOrNull()
-                val duration =
-                    info?.durationSeconds?.takeIf { it > 0 }
-                        ?: subject.durationSeconds?.takeIf { it > 0 }
-                val loaded = MediaDetailsState(info = info, durationSeconds = duration, isLoading = false)
-                cache[subject.videoId] = loaded
-                _state.value = loaded
-            }
+            loadJob =
+                viewModelScope.launch {
+                    val info =
+                        try {
+                            InnertubeMusicService.getMediaInfo(subject.videoId)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    val duration =
+                        info?.durationSeconds?.takeIf { it > 0 }
+                            ?: subject.durationSeconds?.takeIf { it > 0 }
+                    val loaded = MediaDetailsState(info = info, durationSeconds = duration, isLoading = false)
+                    if (info != null) cache[subject.videoId] = loaded
+                    _state.value = loaded
+                }
+        }
+
+        private companion object {
+            const val MAX_CACHE_ENTRIES = 40
         }
     }
 
